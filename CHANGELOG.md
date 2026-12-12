@@ -3,6 +3,21 @@
 All notable changes to this project are documented in this file.
 Version format adheres to Semantic Versioning as defined in `VERSION.md`.
 
+## [1.8.34] - 2026-12-10
+### Tools — `production/check_likeness.py`: automatic likeness guard (IDEAS #3)
+- **The E1-01 lesson now has a machine signal.** OpenCV YuNet (detect) + SFace (embed) score each clip's boundary frames against the Bob/Lum portrait refs of record (`refs/actual-bob-portrait.jpg`, `refs/actual-lum-front.jpg`). Per face: MATCH / WEAK / UNKNOWN via cosine distance. Per clip: **FAIL** when a face matches neither ref (the wrong-likeness failure mode) or when >=2 faces in a both-expected shot all resolve to the same character (swap); **WEAK** when someone is in the grey band or an expected face is missing — that means "human should look", not "destroy the render".
+- **Wired into `run_episode`'s CLIP-QC stage** with deliberate polarity: only FAIL blocks the stage; WEAK prints and continues; exit 2 (ONNX weights missing) is a skip, not a block. `qc_review`'s human contact sheet stays as the fast second look.
+- Live S1E1 pass (the real validation): **7 OK / 3 WEAK / 0 FAIL / 10 clips**. E1-01 — the clip history already flags as a wrong Lum likeness — lands WEAK on grey-band identity, exactly the "look at this" bucket. E1-04 and E1-08 also WEAK (near-threshold faces / missing expected match).
+- **Live-caught bug, pinned:** YuNet emitted a 24x29px "face" on E1-07 clutter (score -0.03) which failed the clip while the two real faces matched at 0.55/0.77. Fixed with a principal-face floor (`MIN_FACE_SIDE=40`); E1-07 is now OK. Never let a tiny detection drive a gate verdict.
+- Thresholds are set for the generated-vs-real domain gap (accept 0.30 / weak 0.18 vs the OpenCV zoo's LFW-ish 0.363). Retune if a known-good/known-bad clip lands in the wrong bucket. Weights (~37 MB) are gitignored under `production/models/`; fetch with `--fetch-models`.
+- Honest scope restated: this is a nearest-reference distance check, not a human likeness verdict and not an identity claim. The outfit/crop classifier ("right face, wrong outfit") remains open (IDEAS #3 aggressive line).
+### Tests
+- `tests/test_check_likeness.py` (25): expected-character parsing (action names + dialogue speakers, AI VOICE is never a face), classify_face bands on synthetic orthogonal embeddings, aggregate_verdict polarity (no-frames FAIL, no-faces WEAK, UNKNOWN FAIL, two-faces-one-character FAIL, missing-expected WEAK, all-matched OK), principal-face size floor, model path/fetch/load contracts, and the exit-code contract clip_qc keys off (runpy `func.__globals__` patching per the v1.8.21 gotcha).
+- `tests/test_run_episode.py` (13) still green — clip_qc keeps its stage contract and only gains the likeness sub-step.
+### Session notes
+- Fleet cycle 1 deep catch-up confirmed HANDOFF's Pi-lane note: after ~02:42Z on 2026-12-10 the hourly directive bumps produced 429 quota-exhausted empty stubs; the last real Pi work was portfolio (AngelAgent/UnitedBeats), not sitcom. Generation remains **BLOCKED-ON-ROBERT** (Gemini video entitlement / provider decision); the 22-clip queue, E1-01 re-render, and full assembly all wait on that. Creative calls unchanged (animatic pacing, BOB/LUM voice pick, caption wording).
+- No direction pivot. Push withheld per fleet standing holds (local commit only).
+
 ## [1.8.33] - 2026-12-10
 ### Tools — `production/clip_custody.py`: watched-folder ingest (IDEAS 2026-12-07 #6)
 - **The downloads gate is closed at the tooling layer too.** Every generation path (Gemini CDP download, a fallback provider, a human drag-drop) lands an mp4 outside the repo — classically Robert's Downloads. Assembly only trusts `production/<EP>/clips/<clip_id>.mp4`, so every recovery so far has been a manual copy. `clip_custody.py` is the custody chain: match a dropped file to a shotlist clip id, verify it against the shotlist specs, hash it, and file it into `clips/` with a provider sidecar. One command, no guessing.

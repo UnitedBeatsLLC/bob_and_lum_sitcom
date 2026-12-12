@@ -45,3 +45,6 @@ production/*/assembled/seams/
 
 # Animatic scratch (stills/segments; rebuild via production/animatic.py)
 production/*/animatic_work/
+
+# Face-embedding ONNX weights (~37 MB; fetch via check_likeness.py --fetch-models)
+production/models/

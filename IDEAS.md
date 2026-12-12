@@ -5,7 +5,18 @@
 > They stay as historical design intent. Section 3 onward is the live backlog.
 
 ## 3. Continuity & Likeness Guard (the E1-01 lesson, productized)
-> **Status 2026-12-08 (v1.8.19):** the runnable core is LIVE as `production/qc_review.py` — mechanical clip integrity (FAIL/WARN verdicts) + a boundary-frame contact sheet that turns likeness review into a one-image human check. What remains open below is the *automatic* likeness signal (face embeddings), which is the only part that can catch a wrong-Likeness render without a human in the loop.
+> **Status 2026-12-10:** SHIPPED as `production/check_likeness.py` (IDEAS #3
+> runnable core). OpenCV YuNet + SFace embeddings against the Bob/Lum portrait
+> refs of record; wired into `run_episode`'s CLIP-QC stage. Live S1E1 pass
+> (v1.8.34): 7 OK / 3 WEAK / 0 FAIL — and the known-bad E1-01 is correctly
+> flagged WEAK (grey-band identity, the wrong-Lum render). A 24x29px YuNet
+> false positive on E1-07 was caught live and fixed with a principal-face size
+> floor (`MIN_FACE_SIDE=40`). Honest scope: WEAK = "human should look", FAIL =
+> "matches neither ref / both faces are the same character". Thresholds
+> (accept 0.30 / weak 0.18) are set for the generated-vs-real domain gap;
+> retune if a real miss lands in the wrong bucket. Weights are gitignored
+> (`production/models/`, `--fetch-models`). Remaining open below is the
+> *outfit / crop classifier* ("right face, wrong outfit") — not started.
 - E1-01 shipped with the WRONG Lum likeness and nobody caught it until clip recovery. Build a `production/check_likeness.py`:
   - Embed the 4 reference photos (CLIP or face-embedding model) and each clip's boundary frames; flag any clip whose nearest-ref distance exceeds a threshold.
   - Wire into `run_episode.py`'s CLIP-QC stage so a wrong-face render fails the gate, not the review.

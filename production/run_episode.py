@@ -125,9 +125,24 @@ def generate(episode):
 
 
 def clip_qc(episode):
-    """Spec-check every clip (duration/resolution/audio) via the assembler."""
+    """Spec-check every clip (duration/resolution/audio) via the assembler,
+    then the likeness guard (IDEAS #3) against the Bob/Lum refs.
+
+    Likeness polarity is deliberate: only a FAIL (face matches neither ref, or
+    a swap) blocks the stage. WEAK prints and continues — it means "a human
+    should look", not "destroy the render". Exit 2 (models missing) is a skip,
+    not a block, so a box without the ONNX weights can still assemble.
+    """
     r = run([PY, "production/assemble.py", "--episode", episode, "--check", "--allow-partial"])
-    return 0 if r.returncode == 0 else 1
+    if r.returncode != 0:
+        return 1
+    r = run([PY, "production/check_likeness.py", "--episode", episode])
+    if r.returncode == 1:
+        print("clip-qc: likeness FAIL — inspect the faces above before assembly")
+        return 1
+    if r.returncode == 2:
+        print("clip-qc: likeness guard skipped (models not fetched)")
+    return 0
 
 
 def gate(episode):

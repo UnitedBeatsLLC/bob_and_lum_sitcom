@@ -31,6 +31,7 @@ The one-command pipeline is `py -3.12 production/run_episode.py --episode S1E1` 
 | `production/gen_queue.py` | Truthful clip inventory (zero-byte counts as missing); `--run` drives the missing clips through run_episode. |
 | `production/bench_whisper.py` | STT accuracy vs shotlist ground truth (WER, corpus-pooled). Run under `py -3.12`. |
 | `production/qc_review.py` | Per-clip integrity verdicts + a boundary-frame contact sheet for one-glance likeness review. |
+| `production/check_likeness.py` | Face-embedding likeness guard vs the Bob/Lum refs (IDEAS #3). FAIL blocks CLIP-QC; WEAK = look-at-this. `--fetch-models` for the ONNX weights. |
 | `production/animatic.py` | Storyboard animatic from shotlist + refs + staged TTS (Ken Burns stills, PENDING labels) — pacing review before generation quota. |
 | `production/gen_driver.py` | Provider-agnostic generation dispatch + machine-checked provider labelling (never label non-Gemini as Gemini). `--check` / `--backfill` / `--record` / `--generate` / `--inventory`. |
 | `production/clip_custody.py` | Watched-folder ingest: hash + spec-check dropped mp4s and file them into `clips/` with a provider sidecar. Never invents a clip id or provider; `--force` backs up before replace. |
