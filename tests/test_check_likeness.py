@@ -19,6 +19,9 @@ CL = runpy.run_path(str(REPO / "production" / "check_likeness.py"))
 expected_characters = CL["expected_characters"]
 classify_face = CL["classify_face"]
 aggregate_verdict = CL["aggregate_verdict"]
+outfit_crop = CL["outfit_crop"]
+outfit_descriptor = CL["outfit_descriptor"]
+classify_outfit = CL["classify_outfit"]
 
 
 def unit(vec) -> np.ndarray:
@@ -189,6 +192,151 @@ class ExitCodeContractTests(unittest.TestCase):
     def test_fetch_models_flag_is_zero(self):
         rc = CL["main"](["--fetch-models"])
         self.assertEqual(rc, 0)
+
+
+class OutfitCropTests(unittest.TestCase):
+    def _row(self, x, y, w, h):
+        r = np.zeros(15, dtype="float32")
+        r[:4] = (x, y, w, h)
+        return r
+
+    def test_crop_lands_below_the_face(self):
+        img = np.full((200, 200, 3), 128, dtype=np.uint8)
+        img[120:160, :] = 200  # a bright band below the chin
+        crop = outfit_crop(img, self._row(80, 40, 40, 40))
+        self.assertIsNotNone(crop)
+        self.assertGreater(int(crop.mean()), 150)
+
+    def test_closeup_face_is_skipped(self):
+        img = np.full((100, 100, 3), 128, dtype=np.uint8)
+        # face height 50 >= 0.45 * 100 -> close-up, no garment to judge
+        self.assertIsNone(outfit_crop(img, self._row(25, 25, 50, 50)))
+
+    def test_crop_clips_at_image_edge(self):
+        img = np.full((100, 100, 3), 128, dtype=np.uint8)
+        crop = outfit_crop(img, self._row(5, 5, 30, 30))
+        self.assertIsNotNone(crop)
+        self.assertLessEqual(crop.shape[0], 100)
+        self.assertLessEqual(crop.shape[1], 100)
+
+    def test_too_small_crop_is_none(self):
+        img = np.full((60, 60, 3), 128, dtype=np.uint8)
+        # face at the bottom edge: the torso region falls off-frame, so there
+        # is no garment left to describe
+        self.assertIsNone(outfit_crop(img, self._row(10, 40, 20, 20)))
+
+    def test_heavily_truncated_crop_is_none(self):
+        img = np.full((200, 200, 3), 128, dtype=np.uint8)
+        # big face near the bottom edge: the torso falls off-frame, so what
+        # remains is mostly background rather than garment
+        self.assertIsNone(outfit_crop(img, self._row(60, 120, 60, 60)))
+
+    def test_curated_refs_keep_partial_torso(self):
+        # A curated portrait may crop the torso at the frame edge — Robert
+        # picked the image to show the character, so the partial region is
+        # still ground truth (strict=False is the reference path).
+        img = np.full((200, 200, 3), 128, dtype=np.uint8)
+        self.assertIsNotNone(outfit_crop(img, self._row(60, 120, 60, 60),
+                                         strict=False))
+
+
+class OutfitDescriptorTests(unittest.TestCase):
+    def _flat(self, bgr_value):
+        return np.full((40, 40, 3), bgr_value, dtype=np.uint8)
+
+    def test_descriptor_is_l2_normalized(self):
+        d = outfit_descriptor(self._flat((30, 30, 30)))
+        self.assertIsNotNone(d)
+        self.assertAlmostEqual(float(np.linalg.norm(d)), 1.0, places=4)
+
+    def test_black_and_grey_are_distant(self):
+        # The Bob/Lum wardrobe axis: black tee vs grey tee, both desaturated.
+        black = outfit_descriptor(self._flat((25, 25, 25)))
+        grey = outfit_descriptor(self._flat((150, 150, 150)))
+        self.assertLess(float(np.dot(black, grey)), 0.3)
+
+    def test_same_garment_under_glow_stays_agreeable(self):
+        # A blue monitor glow tints the black tee (BGR 45,32,28) without
+        # moving it out of its brightness bin — it must stay closer to the
+        # black template than to the grey one.
+        plain = outfit_descriptor(self._flat((30, 30, 30)))
+        glow = outfit_descriptor(self._flat((45, 32, 28)))
+        grey = outfit_descriptor(self._flat((150, 150, 150)))
+        self.assertGreater(float(np.dot(plain, glow)), float(np.dot(plain, grey)))
+
+    def test_wrong_color_family_is_distant(self):
+        black = outfit_descriptor(self._flat((25, 25, 25)))
+        red = outfit_descriptor(self._flat((20, 20, 200)))
+        self.assertLess(float(np.dot(black, red)), 0.3)
+
+    def test_empty_crop_is_none(self):
+        self.assertIsNone(outfit_descriptor(None))
+        self.assertIsNone(outfit_descriptor(np.zeros((0, 0, 3), dtype=np.uint8)))
+
+
+class ClassifyOutfitTests(unittest.TestCase):
+    # Unit "garment" axes so cosine sims are exact, like the face tests.
+    O_BLACK = unit([1, 0, 0, 0])
+    O_GREY = unit([0, 1, 0, 0])
+    T = {"BOB": O_BLACK, "LUM": O_GREY}
+
+    def test_agree_when_own_template_is_nearest(self):
+        call = classify_outfit(self.O_BLACK, self.T, "MATCH_BOB")
+        self.assertEqual(call["label"], "AGREE_BOB")
+
+    def test_conflict_when_other_is_strong_and_closer(self):
+        call = classify_outfit(self.O_GREY, self.T, "MATCH_BOB")
+        self.assertEqual(call["label"], "CONFLICT_LUM")
+
+    def test_weak_pull_is_unknown_not_conflict(self):
+        # 0.62 to LUM, 0.35 to BOB: closer to the other, but under the
+        # strength floor and under the margin rule's clear-band intent.
+        d = unit([0.35, 0.62, 0.7, 0])
+        call = classify_outfit(d, self.T, "MATCH_BOB")
+        self.assertNotEqual(call["label"], "CONFLICT_LUM")
+
+    def test_ambiguous_blend_is_unknown(self):
+        d = unit([0.5, 0.5, 1.0, 0])
+        call = classify_outfit(d, self.T, "MATCH_BOB")
+        self.assertEqual(call["label"], "UNKNOWN")
+
+    def test_no_face_character_is_unknown(self):
+        call = classify_outfit(self.O_GREY, self.T, "UNKNOWN")
+        self.assertEqual(call["label"], "UNKNOWN")
+
+    def test_missing_descriptor_is_unknown(self):
+        call = classify_outfit(None, self.T, "MATCH_BOB")
+        self.assertEqual(call["label"], "UNKNOWN")
+        self.assertEqual(call["sims"], {})
+
+
+class AggregateOutfitTests(unittest.TestCase):
+    def _face(self, label, outfit_label=None):
+        f = {"label": label, "best_sim": 0.5}
+        if outfit_label is not None:
+            f["outfit"] = {"label": outfit_label, "best_sim": 0.9}
+        return f
+
+    def test_outfit_conflict_downgrades_to_weak(self):
+        faces = [self._face("MATCH_BOB", "CONFLICT_LUM")]
+        v, reason = aggregate_verdict(faces, {"BOB"}, 3)
+        self.assertEqual(v, "WEAK")
+        self.assertIn("face/outfit disagree", reason)
+
+    def test_outfit_agree_stays_ok(self):
+        faces = [self._face("MATCH_BOB", "AGREE_BOB")]
+        v, _ = aggregate_verdict(faces, {"BOB"}, 3)
+        self.assertEqual(v, "OK")
+
+    def test_outfit_never_overrides_a_fail(self):
+        faces = [self._face("UNKNOWN", "CONFLICT_LUM")]
+        v, _ = aggregate_verdict(faces, {"BOB"}, 3)
+        self.assertEqual(v, "FAIL")
+
+    def test_absent_outfit_info_is_ignored(self):
+        faces = [self._face("MATCH_BOB")]
+        v, _ = aggregate_verdict(faces, {"BOB"}, 3)
+        self.assertEqual(v, "OK")
 
 
 if __name__ == "__main__":

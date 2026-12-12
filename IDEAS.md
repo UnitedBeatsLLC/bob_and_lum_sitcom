@@ -5,22 +5,33 @@
 > They stay as historical design intent. Section 3 onward is the live backlog.
 
 ## 3. Continuity & Likeness Guard (the E1-01 lesson, productized)
-> **Status 2026-12-10:** SHIPPED as `production/check_likeness.py` (IDEAS #3
-> runnable core). OpenCV YuNet + SFace embeddings against the Bob/Lum portrait
-> refs of record; wired into `run_episode`'s CLIP-QC stage. Live S1E1 pass
-> (v1.8.34): 7 OK / 3 WEAK / 0 FAIL — and the known-bad E1-01 is correctly
-> flagged WEAK (grey-band identity, the wrong-Lum render). A 24x29px YuNet
-> false positive on E1-07 was caught live and fixed with a principal-face size
-> floor (`MIN_FACE_SIDE=40`). Honest scope: WEAK = "human should look", FAIL =
+> **Status 2026-12-12:** SHIPPED as `production/check_likeness.py` (IDEAS #3
+> runnable core, plus the aggressive line below). OpenCV YuNet + SFace
+> embeddings against the Bob/Lum portrait refs of record; wired into
+> `run_episode`'s CLIP-QC stage. Live S1E1 pass (v1.8.34): 7 OK / 3 WEAK /
+> 0 FAIL — and the known-bad E1-01 is correctly flagged WEAK (grey-band
+> identity, the wrong-Lum render). A 24x29px YuNet false positive on E1-07
+> was caught live and fixed with a principal-face size floor
+> (`MIN_FACE_SIDE=40`). Honest scope: WEAK = "human should look", FAIL =
 > "matches neither ref / both faces are the same character". Thresholds
 > (accept 0.30 / weak 0.18) are set for the generated-vs-real domain gap;
 > retune if a real miss lands in the wrong bucket. Weights are gitignored
-> (`production/models/`, `--fetch-models`). Remaining open below is the
-> *outfit / crop classifier* ("right face, wrong outfit") — not started.
+> (`production/models/`, `--fetch-models`).
+>
+> **The outfit / crop classifier (v1.8.35) is also shipped** — the
+> "right face, wrong outfit" line. Torso crop below each matched face,
+> compared to per-character outfit templates from the same refs, on a coarse
+> value histogram + colored-pixel hue (the wardrobe axis is brightness:
+> Bob's black tee vs Lum's grey V-neck). WEAK-only: a face/outfit
+> disagreement downgrades an OK clip to WEAK, never FAIL. Live S1E1: it
+> fires on exactly the two clips already in the human-look bucket (E1-01,
+> E1-08) with zero false alarms on the 7 clean clips. Honest limit: two
+> garments in the same brightness family score as agreeing, so this catches
+> gross outfit errors, not subtle shade ones.
 - E1-01 shipped with the WRONG Lum likeness and nobody caught it until clip recovery. Build a `production/check_likeness.py`:
   - Embed the 4 reference photos (CLIP or face-embedding model) and each clip's boundary frames; flag any clip whose nearest-ref distance exceeds a threshold.
   - Wire into `run_episode.py`'s CLIP-QC stage so a wrong-face render fails the gate, not the review.
-- Aggressive version: per-character crop classifier trained on the reference set, so it also catches "right face, wrong outfit".
+- Aggressive version: per-character crop classifier trained on the reference set, so it also catches "right face, wrong outfit". **Done (v1.8.35)** — nearest-reference on a torso descriptor (one portrait per character is the whole training set, so a learned classifier would overfit); see the status note above.
 
 ## 4. Best-of-N Takes with the Dialogue Gate as Judge
 - Generate 2-3 candidate takes per shot; score each with `verify_dialogue` (wording match) + a prosody/energy heuristic; auto-assemble the winners. The gate already proves wording — extend it to RANK, not just accept.
