@@ -86,8 +86,15 @@ class ClassifyFaceTests(unittest.TestCase):
 
 
 class AggregateVerdictTests(unittest.TestCase):
-    def _face(self, label):
-        return {"label": label, "best_sim": 0.5}
+    def _face(self, label, best_sim=0.5, margin=0.3, frame_index=0):
+        """A classify_face-shaped record; margin = top-1 minus runner-up sim."""
+        sims = {}
+        if "_" in label:
+            who = label.split("_", 1)[1]
+            other = "LUM" if who == "BOB" else "BOB"
+            sims = {who: best_sim, other: round(best_sim - margin, 4)}
+        return {"label": label, "best_sim": best_sim, "sims": sims,
+                "frame_index": frame_index}
 
     def test_no_frames_is_fail(self):
         v, reason = aggregate_verdict([], {"BOB"}, 0)
@@ -111,10 +118,114 @@ class AggregateVerdictTests(unittest.TestCase):
         self.assertEqual(v, "FAIL")
         self.assertIn("swap", reason)
 
+    def test_same_face_across_frames_is_not_a_swap(self):
+        # Council-gate regression: two sampled frames of the SAME person must
+        # not stack into "multiple faces all match BOB (swap)" — Lum is just
+        # missing, which is WEAK, not a blocking FAIL.
+        faces = [self._face("MATCH_BOB"), self._face("MATCH_BOB")]
+        faces[0]["frame_index"] = 0
+        faces[1]["frame_index"] = 1
+        v, reason = aggregate_verdict(faces, {"BOB", "LUM"}, 3)
+        self.assertEqual(v, "WEAK")
+        self.assertIn("LUM", reason)
+        self.assertNotIn("swap", reason)
+
+    def test_two_matches_in_one_frame_is_still_a_swap(self):
+        # Even when a later frame reads correctly, one frame holding two
+        # Bobs is wrong likeness and must still block.
+        faces = [self._face("MATCH_BOB"), self._face("MATCH_BOB"),
+                 self._face("MATCH_LUM")]
+        faces[0]["frame_index"] = 0
+        faces[1]["frame_index"] = 0
+        faces[2]["frame_index"] = 1
+        v, reason = aggregate_verdict(faces, {"BOB", "LUM"}, 3)
+        self.assertEqual(v, "FAIL")
+        self.assertIn("swap", reason)
+
+    def test_thin_margin_pair_is_weak_not_swap_fail(self):
+        # The live E1-04 shape: both faces in one frame edge out the same ref
+        # by a hair (0.08-0.11) while one of them is visibly the other
+        # character. Embedder wobble must not block a correct clip — but it
+        # must still reach the human (WEAK), never OK.
+        faces = [self._face("MATCH_LUM", best_sim=0.34, margin=0.11),
+                 self._face("MATCH_LUM", best_sim=0.30, margin=0.08)]
+        v, reason = aggregate_verdict(faces, {"BOB", "LUM"}, 3)
+        self.assertEqual(v, "WEAK")
+        self.assertNotIn("swap", reason)
+        self.assertIn("marginal duplicate", reason)
+
+    def test_one_confident_one_thin_is_not_a_swap(self):
+        # The pair is only as confident as its weakest call.
+        faces = [self._face("MATCH_BOB", best_sim=0.55, margin=0.35),
+                 self._face("MATCH_BOB", best_sim=0.32, margin=0.08)]
+        v, reason = aggregate_verdict(faces, {"BOB", "LUM"}, 3)
+        self.assertEqual(v, "WEAK")
+        self.assertNotIn("swap", reason)
+        self.assertIn("marginal duplicate", reason)
+
+    def test_thin_pair_with_other_character_matched_is_weak_not_ok(self):
+        # Gate-2 counterexample: a thin-margin duplicate pair must force WEAK
+        # even when the other character matched confidently in another frame
+        # and nothing else is grey — the pair itself is the flag.
+        faces = [self._face("MATCH_LUM", best_sim=0.34, margin=0.11),
+                 self._face("MATCH_LUM", best_sim=0.30, margin=0.08),
+                 self._face("MATCH_BOB", best_sim=0.55, margin=0.35)]
+        faces[0]["frame_index"] = 0
+        faces[1]["frame_index"] = 0
+        faces[2]["frame_index"] = 1
+        v, reason = aggregate_verdict(faces, {"BOB", "LUM"}, 3)
+        self.assertEqual(v, "WEAK")
+        self.assertIn("marginal duplicate", reason)
+
     def test_two_faces_same_character_ok_when_only_one_expected(self):
+        # Solo-shot semantics: the expected person is present and
+        # likeness-correct. A duplicate is a composition issue for
+        # qc_review, not a likeness one — so a confident double is OK here.
         faces = [self._face("MATCH_BOB"), self._face("MATCH_BOB")]
         v, _ = aggregate_verdict(faces, {"BOB"}, 3)
         self.assertEqual(v, "OK")
+
+    def test_thin_solo_pair_is_weak_too(self):
+        # The WEAK floor is not gated on the expected set: a thin same-person
+        # pair is ambiguous evidence (wobble OR an uninvited second face) and
+        # reaches the human even when the shotlist parsed a solo shot.
+        faces = [self._face("MATCH_BOB", best_sim=0.34, margin=0.11),
+                 self._face("MATCH_BOB", best_sim=0.31, margin=0.08)]
+        v, reason = aggregate_verdict(faces, {"BOB"}, 3)
+        self.assertEqual(v, "WEAK")
+        self.assertIn("marginal duplicate", reason)
+
+    def test_thin_pair_in_mixed_frame_is_weak(self):
+        # The mixed-label counterexample: a thin same-character pair must not
+        # vanish just because a third face in the SAME frame reads the other
+        # character. Grouping is (frame, label), not per frame.
+        faces = [
+            self._face("MATCH_BOB", best_sim=0.34, margin=0.08, frame_index=0),
+            self._face("MATCH_BOB", best_sim=0.31, margin=0.11, frame_index=0),
+            self._face("MATCH_LUM", best_sim=0.55, margin=0.35, frame_index=0),
+            self._face("MATCH_BOB", frame_index=1),
+            self._face("MATCH_LUM", frame_index=1),
+            self._face("MATCH_BOB", frame_index=2),
+            self._face("MATCH_LUM", frame_index=2),
+        ]
+        v, reason = aggregate_verdict(faces, {"BOB", "LUM"}, 3)
+        self.assertEqual(v, "WEAK")
+        self.assertIn("marginal duplicate", reason)
+
+    def test_confident_pair_in_mixed_frame_is_still_swap_fail(self):
+        # Same frame shape, but the duplicate pair is confident: the swap
+        # FAIL must fire even with the other character present in-frame.
+        faces = [
+            self._face("MATCH_BOB", frame_index=0),
+            self._face("MATCH_BOB", frame_index=0),
+            self._face("MATCH_LUM", frame_index=0),
+            self._face("MATCH_BOB", frame_index=1),
+            self._face("MATCH_LUM", frame_index=1),
+        ]
+        v, reason = aggregate_verdict(faces, {"BOB", "LUM"}, 2)
+        self.assertEqual(v, "FAIL")
+        self.assertIn("swap", reason)
+
 
     def test_missing_expected_is_weak(self):
         v, reason = aggregate_verdict([self._face("MATCH_BOB")], {"BOB", "LUM"}, 3)
@@ -189,9 +300,37 @@ class ExitCodeContractTests(unittest.TestCase):
         finally:
             g["load_models"] = orig
 
+    def test_unusable_reference_is_exit_two(self):
+        # A ref face that cannot be detected or embedded is an environment
+        # problem (exit 2 = clip_qc skips), never a clip FAIL (exit 1).
+        # load_models is stubbed too, so this reaches load_templates and
+        # exercises the ValueError path even on a checkout without ONNX
+        # weights (otherwise load_models' FileNotFoundError would mask it).
+        g = CL["run_episode"].__globals__
+        orig_models, orig_templates = g["load_models"], g["load_templates"]
+        try:
+            g["load_models"] = lambda *a, **k: (None, None)
+            def boom(*a, **k):
+                raise ValueError("no face found in reference: x")
+            g["load_templates"] = boom
+            rc = CL["main"](["--episode", "S1E1"])
+            self.assertEqual(rc, 2)
+        finally:
+            g["load_models"] = orig_models
+            g["load_templates"] = orig_templates
+
     def test_fetch_models_flag_is_zero(self):
-        rc = CL["main"](["--fetch-models"])
-        self.assertEqual(rc, 0)
+        # Patched so the suite never does a live ~37 MB download when the
+        # weights are absent; the real fetch path is covered by
+        # test_fetch_models_skips_when_present.
+        g = CL["main"].__globals__
+        orig = g["fetch_models"]
+        try:
+            g["fetch_models"] = lambda *a, **k: ["present: a", "present: b"]
+            rc = CL["main"](["--fetch-models"])
+            self.assertEqual(rc, 0)
+        finally:
+            g["fetch_models"] = orig
 
 
 class OutfitCropTests(unittest.TestCase):

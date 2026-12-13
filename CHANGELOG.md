@@ -3,6 +3,39 @@
 All notable changes to this project are documented in this file.
 Version format adheres to Semantic Versioning as defined in `VERSION.md`.
 
+## [1.8.36] - 2026-12-12
+### Tools — `production/check_likeness.py`: swap rule made trustworthy (council gate)
+- **The swap FAIL is now per-frame and margin-gated.** Two council-review
+  findings and one live catch, all in `aggregate_verdict`:
+  - *Cross-frame stacking (review objection):* the rule counted face records
+    across all sampled frames, so the same person seen twice with the other
+    character unmatched produced a blocking "multiple faces all match BOB
+    (swap)" FAIL instead of the spec'd WEAK. It now groups by `frame_index`.
+  - *Embedder wobble (live E1-04):* one frame showed two faces whose LUM calls
+    beat BOB by only 0.08–0.11 while one of them was visibly Bob — a correct
+    clip that the per-frame rule alone would have blocked. The FAIL now
+    requires every same-character match in the frame to clear
+    `SWAP_MARGIN=0.15` over the other ref. A same-character pair that fails
+    that bar is **enforced to WEAK** with a `marginal duplicate` reason in
+    any shot — expected set, grey band, and outfit rules cannot lift it to
+    OK. The pair check groups by `(frame_index, label)`, not by frame: a
+    thin duplicate is suspicious even when a third face in the same frame
+    reads the other character, and a frame-purity gate would skip exactly
+    that shape (council objection 4). A *confident* pair still blocks only
+    when the shot expects both people (the E1-01 lesson); in a solo shot a
+    confident double is likeness-correct and duplication belongs to
+    qc_review's composition pass. Tests pin the swap suppression, the WEAK
+    floor in two-person, solo, and mixed-label frames, and the gate
+    counterexamples.
+  - Result on live S1E1: unchanged 7 OK / 3 WEAK / 0 FAIL, with the two
+    stacking tests pinning the behaviour.
+- **Exit contract (review objection 3):** an unusable reference face
+  (`ValueError` from `load_templates`) now exits 2 ("environment blocked",
+  clip_qc skips) instead of escaping as a traceback exit 1 that clip_qc
+  misreads as a likeness FAIL and blocks.
+- **Test hygiene:** `test_fetch_models_flag_is_zero` is patched to never
+  trigger a live ~37 MB download when the ONNX weights are absent.
+
 ## [1.8.35] - 2026-12-12
 ### Tools — `production/check_likeness.py`: outfit layer (IDEAS #3 aggressive line)
 - **"Right face, wrong outfit" now has a signal.** Each matched face gets a torso crop (the region below the face box) compared against per-character outfit templates built from the same portrait refs. The wardrobe axis is brightness — Bob's tee is black, Lum's is grey, and both are desaturated — so the descriptor is a **coarse 4-bin value histogram plus a hue histogram that only counts genuinely colored pixels** (S above a floor). A fine hue histogram was tried first and was wrong: it piled both tees into one bin while calling a blue-lit black tee alien. Honest limit: two garments in the same brightness family (black tee vs very dark navy) score as agreeing — this catches gross outfit errors, not subtle shade ones.

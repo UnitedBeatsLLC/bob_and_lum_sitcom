@@ -14,8 +14,10 @@ outcomes, deliberately narrow:
          above the accept threshold, and no face matches neither.
   WEAK   a face sits in the grey band, or an expected character was not found
          in the sampled frames (could be a framing issue, not a likeness one).
-  FAIL   a face matches NEITHER Bob nor Lum (the E1-01 failure mode), or the
-         only match for a character is the OTHER character's reference (swap).
+  FAIL   no sampled frame was readable (a codec/clip problem, not a likeness
+         verdict), a face matches NEITHER Bob nor Lum (the E1-01 failure
+         mode), or the only match for a character is the OTHER character's
+         reference (swap).
 
 A second, weaker layer (IDEAS #3 aggressive line) compares each face's torso
 region against the same characters' outfit templates, to catch "right face,
@@ -86,6 +88,13 @@ WEAK = 0.18
 # the clip while the two real faces matched fine. Principal faces in these
 # 1280x720 clips are 100-300px; anything under this floor is not a character.
 MIN_FACE_SIDE = 40
+
+# A blocking swap FAIL must rest on confident calls. Generated faces wobble
+# across the generated-vs-real gap: a live S1E1 frame showed two faces whose
+# LUM calls beat BOB by only 0.08-0.11 (both faces read LUM while one of them
+# was visibly Bob). Marginal top-1s like that are not evidence of a duplicate
+# person — they fall to the WEAK paths instead of blocking the queue.
+SWAP_MARGIN = 0.15
 
 CHAR_RE = re.compile(r"\b(Bob|Lum)\b")
 SPEAKER_RE = re.compile(r"^(BOB|LUM|AI VOICE)\s*:", re.M)
@@ -375,13 +384,40 @@ def classify_outfit(desc, templates: dict, face_label: str) -> dict:
     }
 
 
+def _call_margin(call: dict) -> float:
+    """top-1 minus runner-up similarity — how confident the call is. 0 if unknown."""
+    vals = sorted((call.get("sims") or {}).values(), reverse=True)
+    return (vals[0] - vals[1]) if len(vals) >= 2 else 0.0
+
+
 def aggregate_verdict(faces_out: list, expected: set, n_frames: int) -> tuple:
     """(verdict, reason) from per-face calls. Pure — unit-testable without media.
 
     Swap / wrong-likeness rule (the E1-01 lesson): when the shot expects BOTH
-    people and we can see >=2 faces that all resolve to the SAME character,
+    people and one sampled FRAME holds >=2 faces that all matched the SAME
+    character *confidently* (each call clears SWAP_MARGIN over the other ref),
     one of them is not the person the ref says they should be. That is a FAIL
     even though every individual face matched *somebody*.
+
+    The check is per-frame on purpose: score_clip records `frame_index` on
+    every call, and the same person seen in two sampled frames must not stack
+    into a false swap (the same shape would otherwise block a clip that just
+    never caught the second character). It is margin-gated for the same
+    reason: two thin near-ties against the same ref are embedder wobble on
+    generated faces, not a duplicate person — and that shape is ENFORCED to
+    WEAK ("marginal duplicate") in ANY shot, so it always reaches a human and
+    never lands OK, even when the shotlist under-parses the expected set.
+
+    Grouping is (frame_index, label), not per frame: a thin same-character
+    pair is suspicious even when a third face in the same frame reads the
+    other character. A frame-purity gate would skip exactly that shape and
+    let the duplicate land OK.
+
+    Solo semantics: a CONFIDENT same-character double blocks only when the
+    shot expects both people (the E1-01 lesson). In a solo shot the expected
+    person is present and likeness-correct — a duplicate is a composition
+    issue for qc_review, not a likeness one. Records without a frame_index
+    are treated as one frame (the unit-test shape).
     """
     matched = {c["label"].split("_", 1)[1] for c in faces_out
                if c["label"].startswith("MATCH_")}
@@ -395,9 +431,27 @@ def aggregate_verdict(faces_out: list, expected: set, n_frames: int) -> tuple:
         return "WEAK", "no faces detected in sampled frames"
     if saw_unknown:
         return "FAIL", "face matches neither Bob nor Lum (wrong likeness?)"
-    if len(faces_out) >= 2 and {"BOB", "LUM"} <= exp and len(matched) == 1:
-        only = next(iter(matched))
-        return "FAIL", f"multiple faces all match {only} (swap / wrong likeness?)"
+    marginal = None
+    by_key = {}
+    for c in faces_out:
+        if c["label"].startswith("MATCH_"):
+            key = (c.get("frame_index", 0), c["label"].split("_", 1)[1])
+            by_key.setdefault(key, []).append(c)
+    for (_, only), group in by_key.items():
+        if len(group) < 2:
+            continue
+        if all(_call_margin(c) >= SWAP_MARGIN for c in group):
+            if {"BOB", "LUM"} <= exp:
+                return ("FAIL",
+                        f"multiple faces in one frame all match {only} "
+                        f"(swap / wrong likeness?)")
+        elif marginal is None:
+            marginal = (len(group), only)
+    if marginal:
+        n, only = marginal
+        return ("WEAK",
+                f"marginal duplicate: {n} faces in one frame all read {only} "
+                f"on thin margins")
     missing = exp - matched
     if missing:
         return "WEAK", f"expected face(s) not matched: {', '.join(sorted(missing))}"
@@ -524,7 +578,9 @@ def main(argv: list | None = None) -> int:
 
     try:
         report = run_episode(args.episode, args.clip)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError) as exc:
+        # ValueError = a ref face missing/unembeddable: an environment problem,
+        # not a clip verdict. Exit 2 makes clip_qc skip, not block.
         print(f"environment blocked: {exc}", file=sys.stderr)
         return 2
 
