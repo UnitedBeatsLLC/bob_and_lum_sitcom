@@ -22,19 +22,24 @@ No produced episodes are in the repo — this is scripts, transcripts, and video
 
 Note: root `.tmp_*.txt` scratch files were archived (not deleted) to `archive/tmp_20261113/` on 2026-11-13. Start the dashboard with `python dashboard.py` or `start_dashboard_hidden.vbs`, then open `http://127.0.0.1:8765` in a browser.
 
-## Production & QA tooling (v1.8.20)
+## Production & QA tooling (v1.8.37)
 
 The one-command pipeline is `py -3.12 production/run_episode.py --episode S1E1` (PREFLIGHT -> GENERATE -> CLIP-QC -> GATE -> ASSEMBLE; `--from-stage` resumes; exit 0 done / 2 environment-blocked / 1 stage failed). Supporting tools:
 
 | Tool | What it does |
 | --- | --- |
 | `production/gen_queue.py` | Truthful clip inventory (zero-byte counts as missing); `--run` drives the missing clips through run_episode. |
-| `production/bench_whisper.py` | STT accuracy vs shotlist ground truth (WER, corpus-pooled). Run under `py -3.12`. |
-| `production/qc_review.py` | Per-clip integrity verdicts + a boundary-frame contact sheet for one-glance likeness review. |
-| `production/check_likeness.py` | Face-embedding likeness guard vs the Bob/Lum refs (IDEAS #3), plus an outfit layer that flags "right face, wrong outfit". FAIL blocks CLIP-QC; WEAK = look-at-this. `--fetch-models` for the ONNX weights. |
-| `production/animatic.py` | Storyboard animatic from shotlist + refs + staged TTS (Ken Burns stills, PENDING labels) — pacing review before generation quota. |
+| `production/gemini_generate.py` | The Gemini/Edge-CDP driver: attach refs, send the prompt, download and file the result. Called by the generation harness. |
 | `production/gen_driver.py` | Provider-agnostic generation dispatch + machine-checked provider labelling (never label non-Gemini as Gemini). `--check` / `--backfill` / `--record` / `--generate` / `--inventory`. |
 | `production/clip_custody.py` | Watched-folder ingest: hash + spec-check dropped mp4s and file them into `clips/` with a provider sidecar. Never invents a clip id or provider; `--force` backs up before replace. |
+| `production/check_likeness.py` | Face-embedding likeness guard vs the Bob/Lum refs (IDEAS #3), plus an outfit layer that flags "right face, wrong outfit". FAIL blocks CLIP-QC; WEAK = look-at-this. `--fetch-models` for the ONNX weights. |
+| `production/qc_review.py` | Per-clip integrity verdicts + a boundary-frame contact sheet for one-glance likeness review. |
+| `production/verify_dialogue.py` | The speech-acceptance gate: STT the clip's audio and score it against the shotlist line. `--episode` / `--clip` / `--threshold`. |
+| `production/tts_pass.py` | Per-clip dialogue tracks from the shotlist via `voice_map.json`; `--mix-all` builds watchable mixes, `--verify` gates the staged audio. Never re-renders in mix-only mode. |
+| `production/voice_lab.py` | TTS voice candidates read real canon dialogue with character-driven presets; listen-and-pick page in `production/voice_lab/index.html`. |
+| `production/assemble.py` | Segment assembly + boundary QC (concat, duration sanity, boundary-frame checks). |
+| `production/animatic.py` | Storyboard animatic from shotlist + refs + staged TTS (Ken Burns stills, PENDING labels) — pacing review before generation quota. |
+| `production/bench_whisper.py` | STT accuracy vs shotlist ground truth (WER, corpus-pooled). Run under `py -3.12`. |
 | `production/qa_routes.py` | Dashboard HTTP coverage matrix + route-drift contract (exit 2 on UNCOVERED/STALE). |
 | `production/qa_cdp_sweep.py` | The Edge-CDP browser matrix (console/network telemetry + UI sections + in-page routes). |
 

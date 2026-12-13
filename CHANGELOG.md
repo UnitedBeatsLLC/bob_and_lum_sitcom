@@ -3,6 +3,18 @@
 All notable changes to this project are documented in this file.
 Version format adheres to Semantic Versioning as defined in `VERSION.md`.
 
+## [1.8.37] - 2026-12-12
+### Docs — README tool table completed (verification-pass finding)
+- The "Production & QA tooling" table listed 9 tools while `production/`
+  ships 15 scripts. Added the five missing rows (`gemini_generate.py`,
+  `verify_dialogue.py`, `tts_pass.py`, `voice_lab.py`, `assemble.py`) and
+  resequenced the table into pipeline order (generation -> custody ->
+  likeness/QC -> dialogue gate -> audio -> assembly -> animatic -> bench ->
+  QA). Header version bumped (was stale at v1.8.20). No code changes.
+  Row text cross-checked against each script's actual CLI; the
+  `verify_dialogue.py` row was corrected after review to drop a
+  `--verify` flag that belongs to `tts_pass.py`, not to it.
+
 ## [1.8.36] - 2026-12-12
 ### Tools — `production/check_likeness.py`: swap rule made trustworthy (council gate)
 - **The swap FAIL is now per-frame and margin-gated.** Two council-review
