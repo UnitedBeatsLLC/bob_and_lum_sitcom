@@ -3,6 +3,19 @@
 All notable changes to this project are documented in this file.
 Version format adheres to Semantic Versioning as defined in `VERSION.md`.
 
+## [1.8.38] - 2026-12-13
+### Docs — IDEAS.md status honesty (verification-pass finding)
+- IDEAS #4 (Best-of-N takes), #6 (TTS voice ladder), and #7 (Rust/Go core
+  port) had no status line, so they read as equally actionable as the eight
+  shipped items. Added honest status blocks: #4 is downstream of the
+  generation unlock (needs takes to rank), #6 is partial (the WER report is
+  shipped as `bench_whisper.py`; the voice-cloning halves wait on Robert's
+  provider/voice pick), #7 is speculative and low priority (no external
+  contributors yet). No code changes.
+- Verification addendum from the same pass: `run_episode.py --from-stage
+  preflight` correctly reports BLOCKED with **exit 2** (environment-blocked)
+  when Edge CDP `:9222` is down — matching the documented exit contract.
+
 ## [1.8.37] - 2026-12-12
 ### Docs — README tool table completed (verification-pass finding)
 - The "Production & QA tooling" table listed 9 tools while `production/`

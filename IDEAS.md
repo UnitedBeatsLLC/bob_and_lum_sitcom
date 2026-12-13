@@ -34,6 +34,10 @@
 - Aggressive version: per-character crop classifier trained on the reference set, so it also catches "right face, wrong outfit". **Done (v1.8.35)** — nearest-reference on a torso descriptor (one portrait per character is the whole training set, so a learned classifier would overfit); see the status note above.
 
 ## 4. Best-of-N Takes with the Dialogue Gate as Judge
+> **Status 2026-12-13:** OPEN / speculative — deliberately not started. Needs
+> takes to rank, so it is downstream of the generation unlock (22 missing
+> clips). Build it only once generation works and take volume justifies the
+> scorer work.
 - Generate 2-3 candidate takes per shot; score each with `verify_dialogue` (wording match) + a prosody/energy heuristic; auto-assemble the winners. The gate already proves wording — extend it to RANK, not just accept.
 - Keeps the shotlist as the single source of truth; the scorer turns from gatekeeper into casting director.
 
@@ -50,11 +54,22 @@
 - Doubles as the S2E1 table-read artifact.
 
 ## 6. TTS Voice Ladder for Bob & Lum
+> **Status 2026-12-13:** PARTIAL — the WER-vs-shotlist report half is SHIPPED
+> (`production/bench_whisper.py`, corpus WER 0.000). The voice-cloning halves
+> are OPEN and gated on Robert: Phase A (Coqui/Piper fine-tune) is optional
+> scratch-track work with unclear payoff while `edge-tts` renders are staged
+> and gated; Phase B (ElevenLabs) needs the owner's provider pick, which is
+> the same creative call as the BOB/LUM voice pick.
 - Phase A: open-source (Coqui/Piper) fine-tune on `transcribeme` audio for a Detroit-cadence scratch track (feeds the animatic).
 - Phase B: ElevenLabs professional voices once the owner picks providers — keep the SAME SSML timing spec so animatic and final share an edit.
 - The dialogue gate transcribes renders already; add a WER-vs-shotlist report to the voice eval loop.
 
 ## 7. Pipeline Portability Study (Rust/Go core)
+> **Status 2026-12-13:** OPEN / speculative — not started, and low priority.
+> The payoff is contributor onboarding (no interpreter matrix), but there are
+> no external contributors yet and the Python pipeline is production-ready
+> and fully tested (274 tests). Revisit only if the laptop-fleet /
+> contributor story becomes real.
 - `run_episode.py` orchestrates 5 tools via subprocess; the ffmpeg/QC hot paths are I/O bound. Port the QC + assembly core to a single static Rust binary (`bob-lum-produce`) for the laptop fleet; keep the Python orchestrator as the UX layer. Real payoff: one binary for contributors, no interpreter matrix (the py-3.12-only faster-whisper pin is exactly the friction this removes).
 
 
