@@ -74,6 +74,8 @@ Shotlist = single source of truth: `production/<EP>/shotlist.csv` carries clip I
 
 **Edge CDP `:9222` troubleshooting:** Chrome 136+ (Edge inherits) SILENTLY IGNORES `--remote-debugging-port` on the default profile unless `--user-data-dir` is passed explicitly — Edge auto-update relaunches keep the flag and drop the dir, so the flag looks right and nothing listens. Recovery is one double-click of `start_edge_cdp.vbs` (quits Edge, relaunches with the explicit profile dir + `--restore-last-session`, verifies the bind; tabs restore, ~10s). Don't run it while downloads or generations are in flight. Details in `production/PRODUCTION.md`.
 
+**Note — CDP is not the generation unlock.** Bringing `:9222` up and signing in to gemini.google.com makes PREFLIGHT pass, but it does not make GENERATE work: Gemini currently rejects video generation at the provider layer (verified 2026-12-08, v1.8.16). The real unlock is a Gemini session with video-generation entitlement, or an approved fallback in `production/provider_config.json`. See ROADMAP.md Phase 4.
+
 ### 3. Kling AI Prompt Catalog Extraction
 Re-index scene prompts from screenplay files into SQLite:
 ```bash

@@ -3,6 +3,27 @@
 All notable changes to this project are documented in this file.
 Version format adheres to Semantic Versioning as defined in `VERSION.md`.
 
+## [1.8.39] - 2026-12-13
+### Docs — ROADMAP blocker framing corrected + DEPLOY.md unlock note (verification-pass finding)
+- `ROADMAP.md` Phase 4 had one actively misleading status line and three
+  smaller stale claims:
+  - **The misleading one:** the 2026-12-08 status said the remaining blocker
+    was "Edge CDP `:9222` is down (one double-click of `start_edge_cdp.vbs`)
+    and a signed-in gemini.google.com session" — wrong, and the expensive
+    kind of wrong: it frames the unlock as a double-click away. Gemini
+    rejects video generation at the provider layer regardless of CDP state
+    (verified v1.8.16). Corrected.
+  - "Suite 91+ tests" → corrected to 274 (v1.8.38).
+  - "Nothing in this phase has started" sat directly under a run of shipped
+    `[x]` items — leftover text, replaced.
+  - The unchecked "synchronize synthetic voice tracks with generated video
+    shots" bullet is shipped work (v1.8.22-1.8.28 `tts_pass.py` +
+    `run_episode.py --audio tts`); marked `[x]`.
+- `DEPLOY.md`: added a note that CDP reachability + Gemini sign-in makes
+  PREFLIGHT pass but is **not** the generation unlock, pointing at the real
+  one (entitlement or an approved fallback provider).
+- No code changes.
+
 ## [1.8.38] - 2026-12-13
 ### Docs — IDEAS.md status honesty (verification-pass finding)
 - IDEAS #4 (Best-of-N takes), #6 (TTS voice ladder), and #7 (Rust/Go core
