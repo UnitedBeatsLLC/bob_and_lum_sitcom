@@ -1,3 +1,6 @@
 [submodule "foone_datetime_short"]
 	path = foone_datetime_short
 	url = https://github.com/robertpelloni/foone_datetime_short.git
+[submodule "keyframe-academy"]
+	path = keyframe-academy
+	url = https://github.com/UnitedBeatsLLC/keyframe-academy.git
