@@ -1,47 +1,36 @@
-# Bob & Lum Sitcom
+# BOB & LUM
 
-> **DASHBOARD FROZEN (2026-11-19).** The dashboard/tray tooling is feature-complete and frozen — no further dashboard versions. `sitcom_final_s1.md` and `sitcom_final_s2.md` are the canonical scripts; the DARK / full-series / episode-1 files are historical source material, not competing finals. The next milestone is production (Phase 4), not more tooling.
+A sitcom about two lifelong friends in a Detroit apartment — Bob (Robert Pelloni) and Lum (Lumbros Kourlos) — among cold pizza boxes and glowing monitors, talking with total candor about addiction, grief, dead friends, God, and the work, while laughing uncontrollably. Real nights and real conversations, mined and written into episodes, produced with AI video generation under human writing and line-by-line verification. A **United Beats LLC** production (United Beats Technology Company).
 
-A dark-comedy sitcom derived from hundreds of hours of raw transcribed real-life conversations between Robert Pelloni (Bob) and Lumbros Kourlos (Lum): two lifelong friends in a Detroit apartment, among cold pizza boxes and glowing computer monitors, talking with total candor about addiction, grief, county jail, dead friends, and existential dread — while laughing uncontrollably. The through-line is the broken dashboard that never works and the two men who refuse to quit anyway.
+The show is a work in progress, published as it is made. Nothing comes down.
 
-## Status
+## Episodes
 
-**Active writing project (v1.7.7; core content v1.7.6, 2026-11-17).** Dashboard consolidated into one page (live status, one viewer for all screenplays/docs, Kling prompts, corpus search, file library, pipeline jobs, canon, system/tray) at `http://127.0.0.1:8765` (8765, not 8080 — 8080 belongs to another local service). See [DEPLOY.md](DEPLOY.md) for the manual. Dashboard/tray are frozen as of 2026-11-19 (see banner above).
+| Episode | State | Watch |
+|---|---|---|
+| S1E1 "Yogurt, Coffee, and Pizza" | Complete — the Dec 2026 **re-cut is canon** | [YouTube (original cut)](https://youtu.be/4B8-9e1bRCg) |
+| S1E2 "1,400 Doses" | Complete — re-cut built | [YouTube Short](https://youtube.com/shorts/8GeIGk2lH2E) |
+| Bonus "Date()" | Complete — final, extended, and producer's cuts published | [YouTube](https://youtu.be/KXv4_Ei42vY) |
+| S1E3 "Saturday Night" | Complete — published Dec 21, 2026 | [YouTube](https://youtu.be/GQjPkXz7_JE) |
+| S1E4 "Time Travelers" | **Finished Dec 29, 2026** — awaiting its publish ruling | — |
+| SPECIAL "Be Yourself" (The Orange Juice Episode) | In production — 11 of 38 generation chunks verified | — |
+| S1E5 "No Two Alike" | Written and approved — generation runs Dec 31, 2026 – Jan 1, 2027 | — |
 
-No produced episodes are in the repo — this is scripts, transcripts, and video-generation prompts, not a finished show.
+Episodes also live on the [Internet Archive](https://archive.org/details/@robertpelloni) (creator: RobertPelloni), with reels and posts on Facebook (@bobandlum) and Instagram (@robertpelloni). The show's live room is [party.unitedbeats.org](https://party.unitedbeats.org) — weekly, Tuesdays 7:30 PM Detroit.
 
-## What's in here
+## How it's made
 
-- **The corpus** — `CONVERSATION_SCRIPT_COMPLETE.txt` (~5.9 MB) and `CONVERSATION_SCRIPT_COMPLETE.wordpress.html` (~7.6 MB): 247+ transcribed audio/video sessions, per `VISION.md`. (`sitcom script.txt` is a byte-identical copy kept **on purpose** as the parity twin — `dashboard.py` checks the two files against each other for corpus integrity. Decided 2026-11-19: KEEP, do not delete.)
-- **Screenplays (canonical)** — `sitcom_final_s1.md` (Season 1, 12 episodes), `sitcom_final_s2.md` (Season 2, 8 episodes + 6 bonus) + `sitcom_rewrite_s2.md`
-- **Historical / source material (not finals)** — `sitcom_bob_and_lum_full_screenplay.md`, `sitcom_bob_and_lum_episode1.md`, `sitcom_bob_and_lum_DARK.md`, `sitcom_bob_and_lum_full_series.md`
-- **Kling AI video prompts** — `sitcom_bob_and_lum_DARK_KLING.md`, `sitcom_bob_and_lum_episode1_kling.md`, `sitcom_bob_and_lum_full_series_kling.md`: scene-by-scene cinematic generative-video prompts (lighting, camera angles, color grading, emotional cues)
-- **Dashboard** — `dashboard.py` (single-page script/transcript portal), `tray_runner.py` (system tray controller), `start_dashboard_hidden.ps1` / `.vbs` (headless launchers)
-- `transcribeme/` — transcription tooling
-- Working docs: `VISION.md`, `ROADMAP.md`, `TODO.md`, `HANDOFF.md`, `MEMORY.md`, `CHANGELOG.md`, `DEPLOY.md`
+1. **Scripts first.** Episodes are written or mined from real recorded nights, then segmented into generation units with dialogue **verbatim** — never paraphrased, never silently rewritten.
+2. **Anchored generation.** Every unit is generated from a full-frame landscape anchor frame of the real Bob and Lum (never a text description), on Vidu's off-peak program, with Kling held in reserve for hero shots.
+3. **Verification, always.** Every take is transcribed and diffed against the script (zero dialogue words lost is the bar), and frame-checked for likeness, wardrobe, and Lum's koi half-sleeve (right arm, upper arm only). Rejected takes are kept and labeled, never deleted.
+4. **Assembly to a house standard.** Pacing-tightened, loudness-normalized (−14 LUFS), local title/end cards, next-episode teases.
 
-Note: root `.tmp_*.txt` scratch files were archived (not deleted) to `archive/tmp_20261113/` on 2026-11-13. Start the dashboard with `python dashboard.py` or `start_dashboard_hidden.vbs`, then open `http://127.0.0.1:8765` in a browser.
+Character canon, production standards, and the full production record are maintained by the production team; the canonical scripts in this repo are `sitcom_final_s1.md` and `sitcom_final_s2.md`. The dashboard tooling is frozen (Nov 19, 2026) and historical.
 
-## Production & QA tooling (v1.8.37)
+## The corpus
 
-The one-command pipeline is `py -3.12 production/run_episode.py --episode S1E1` (PREFLIGHT -> GENERATE -> CLIP-QC -> GATE -> ASSEMBLE; `--from-stage` resumes; exit 0 done / 2 environment-blocked / 1 stage failed). Supporting tools:
+`CONVERSATION_SCRIPT_COMPLETE.txt` — hundreds of real conversation sessions between Robert and Lum, the raw material the show is mined from. Handle with care: it's people's real lives, published by its authors on purpose.
 
-| Tool | What it does |
-| --- | --- |
-| `production/gen_queue.py` | Truthful clip inventory (zero-byte counts as missing); `--run` drives the missing clips through run_episode. |
-| `production/gemini_generate.py` | The Gemini/Edge-CDP driver: attach refs, send the prompt, download and file the result. Called by the generation harness. |
-| `production/gen_driver.py` | Provider-agnostic generation dispatch + machine-checked provider labelling (never label non-Gemini as Gemini). `--check` / `--backfill` / `--record` / `--generate` / `--inventory`. |
-| `production/clip_custody.py` | Watched-folder ingest: hash + spec-check dropped mp4s and file them into `clips/` with a provider sidecar. Never invents a clip id or provider; `--force` backs up before replace. |
-| `production/check_likeness.py` | Face-embedding likeness guard vs the Bob/Lum refs (IDEAS #3), plus an outfit layer that flags "right face, wrong outfit". FAIL blocks CLIP-QC; WEAK = look-at-this. `--fetch-models` for the ONNX weights. |
-| `production/qc_review.py` | Per-clip integrity verdicts + a boundary-frame contact sheet for one-glance likeness review. |
-| `production/verify_dialogue.py` | The speech-acceptance gate: STT the clip's audio and score it against the shotlist line. `--episode` / `--clip` / `--threshold`. |
-| `production/tts_pass.py` | Per-clip dialogue tracks from the shotlist via `voice_map.json`; `--mix-all` builds watchable mixes, `--verify` gates the staged audio. Never re-renders in mix-only mode. |
-| `production/voice_lab.py` | TTS voice candidates read real canon dialogue with character-driven presets; listen-and-pick page in `production/voice_lab/index.html`. |
-| `production/assemble.py` | Segment assembly + boundary QC (concat, duration sanity, boundary-frame checks). |
-| `production/animatic.py` | Storyboard animatic from shotlist + refs + staged TTS (Ken Burns stills, PENDING labels) — pacing review before generation quota. |
-| `production/bench_whisper.py` | STT accuracy vs shotlist ground truth (WER, corpus-pooled). Run under `py -3.12`. |
-| `production/qa_routes.py` | Dashboard HTTP coverage matrix + route-drift contract (exit 2 on UNCOVERED/STALE). |
-| `production/qa_cdp_sweep.py` | The Edge-CDP browser matrix (console/network telemetry + UI sections + in-page routes). |
+## License / rights
 
-See `DEPLOY.md` for the operations manual and `HANDOFF.md` for session history.
-
+The show, scripts, and corpus are the work of Robert Pelloni and Lumbros Kourlos / United Beats LLC. All rights reserved except where a file in this repo says otherwise.
